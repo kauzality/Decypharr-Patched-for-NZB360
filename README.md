@@ -1,12 +1,12 @@
 # Decypharr
 
-THIS IS FORKED TO PATCH NZB 360.
+THIS IS FORKED TO PATCH NZB360.
 
   - NZB360 qBittorrent compatibility
   - Core 2 Duo / sonic CPU compatibility via internal/safejson
   - Local Docker build image name, if you want reproducible setup
 
-DO NOT MISTAKE ME FOR A CLUEFUL CODER. I AM NEITHER. This is a work produced by sirrobot01 and modified by GPT 5.5. It has been modded to meet my personal needs, and that is the extent of my involvement. 
+This is a work produced by sirrobot01 and modified by GPT 5.5. It has been modded to meet my personal needs, and that is the extent of my involvement. 
 
 ![ui](docs/src/assets/images/index.png)
 
