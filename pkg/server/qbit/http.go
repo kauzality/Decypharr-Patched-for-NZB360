@@ -3,6 +3,7 @@ package qbit
 import (
 	"net/http"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/sirrobot01/decypharr/internal/config"
@@ -23,10 +24,9 @@ func (q *QBit) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	if cfg.UseAuth {
 		cookie := &http.Cookie{
-			Name:     "SID",
-			Value:    createSID(a.Host, a.Token),
-			Path:     "/",
-			SameSite: http.SameSiteNoneMode,
+			Name:  "SID",
+			Value: createSID(a.Host, a.Token),
+			Path:  "/",
 		}
 		http.SetCookie(w, cookie)
 	}
@@ -80,6 +80,101 @@ func (q *QBit) handleTorrentsInfo(w http.ResponseWriter, r *http.Request) {
 		qbitTorrents[i] = convertToQBitTorrentTorrent(t)
 	}
 	utils.JSONResponse(w, qbitTorrents, http.StatusOK)
+}
+
+func (q *QBit) handleSyncMainData(w http.ResponseWriter, r *http.Request) {
+	torrents := q.manager.Queue().ListFilter("", config.ProtocolTorrent, "", nil, "added_on", false)
+	qbitTorrents := make(map[string]Torrent, len(torrents))
+	for _, t := range torrents {
+		qbitTorrent := convertToQBitTorrentTorrent(t)
+		qbitTorrents[qbitTorrent.Hash] = qbitTorrent
+	}
+	tags := q.Tags
+	if tags == nil {
+		tags = []string{}
+	}
+
+	utils.JSONResponse(w, MainData{
+		RID:         getNextSyncRID(r),
+		FullUpdate:  true,
+		Torrents:    qbitTorrents,
+		Categories:  q.getCategories(),
+		Tags:        tags,
+		ServerState: getServerState(torrents),
+	}, http.StatusOK)
+}
+
+func (q *QBit) handleTransferInfo(w http.ResponseWriter, r *http.Request) {
+	torrents := q.manager.Queue().ListFilter("", config.ProtocolTorrent, "", nil, "", false)
+	utils.JSONResponse(w, getServerState(torrents), http.StatusOK)
+}
+
+func (q *QBit) handleTransferDownloadLimit(w http.ResponseWriter, r *http.Request) {
+	_, _ = w.Write([]byte("0"))
+}
+
+func (q *QBit) handleTransferUploadLimit(w http.ResponseWriter, r *http.Request) {
+	_, _ = w.Write([]byte("0"))
+}
+
+func (q *QBit) handleTransferSpeedLimitsMode(w http.ResponseWriter, r *http.Request) {
+	_, _ = w.Write([]byte("0"))
+}
+
+func (q *QBit) handleTransferNoop(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusOK)
+}
+
+func getNextSyncRID(r *http.Request) int {
+	ridValue := r.URL.Query().Get("rid")
+	if ridValue == "" {
+		_ = r.ParseForm()
+		ridValue = r.Form.Get("rid")
+	}
+	rid, err := strconv.Atoi(ridValue)
+	if err != nil || rid < 1 {
+		return 1
+	}
+	return rid + 1
+}
+
+func getServerState(torrents []*storage.Entry) map[string]any {
+	var dlInfoSpeed int64
+	var dlInfoData int64
+	var totalQueuedSize int64
+
+	for _, t := range torrents {
+		dlInfoSpeed += t.Speed
+		dlInfoData += int64(float64(t.Size) * t.Progress)
+		totalQueuedSize += t.Size
+	}
+
+	return map[string]any{
+		"alltime_dl":             dlInfoData,
+		"alltime_ul":             0,
+		"average_time_queue":     0,
+		"connection_status":      "connected",
+		"dht_nodes":              0,
+		"dl_info_data":           dlInfoData,
+		"dl_info_speed":          dlInfoSpeed,
+		"dl_rate_limit":          0,
+		"free_space_on_disk":     -1,
+		"global_ratio":           "0",
+		"queued_io_jobs":         0,
+		"queueing":               false,
+		"read_cache_hits":        "0",
+		"read_cache_overload":    "0",
+		"refresh_interval":       1500,
+		"total_buffers_size":     0,
+		"total_peer_connections": 0,
+		"total_queued_size":      totalQueuedSize,
+		"total_wasted_session":   0,
+		"up_info_data":           0,
+		"up_info_speed":          0,
+		"up_rate_limit":          0,
+		"use_alt_speed_limits":   false,
+		"write_cache_overload":   "0",
+	}
 }
 
 func (q *QBit) handleTorrentsAdd(w http.ResponseWriter, r *http.Request) {
@@ -226,6 +321,10 @@ func (q *QBit) handleTorrentRecheck(w http.ResponseWriter, r *http.Request) {
 }
 
 func (q *QBit) handleCategories(w http.ResponseWriter, r *http.Request) {
+	utils.JSONResponse(w, q.getCategories(), http.StatusOK)
+}
+
+func (q *QBit) getCategories() map[string]TorrentCategory {
 	var categories = map[string]TorrentCategory{}
 	for _, cat := range q.categories {
 		path := filepath.Join(q.downloadFolder, cat)
@@ -234,7 +333,7 @@ func (q *QBit) handleCategories(w http.ResponseWriter, r *http.Request) {
 			SavePath: path,
 		}
 	}
-	utils.JSONResponse(w, categories, http.StatusOK)
+	return categories
 }
 
 func (q *QBit) handleCreateCategory(w http.ResponseWriter, r *http.Request) {

@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"time"
 
-	json "github.com/bytedance/sonic"
+	json "github.com/sirrobot01/decypharr/internal/safejson"
 )
 
 // CallbackPayload represents the HTTP callback payload

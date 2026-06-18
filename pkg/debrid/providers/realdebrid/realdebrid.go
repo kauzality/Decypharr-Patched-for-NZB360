@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	json "github.com/bytedance/sonic"
+	json "github.com/sirrobot01/decypharr/internal/safejson"
 
 	"github.com/sirrobot01/decypharr/internal/customerror"
 	"github.com/sirrobot01/decypharr/internal/request"

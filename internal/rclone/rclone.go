@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"time"
 
-	json "github.com/bytedance/sonic"
+	json "github.com/sirrobot01/decypharr/internal/safejson"
 
 	"github.com/rs/zerolog"
 	"github.com/sirrobot01/decypharr/internal/request"

@@ -1,6 +1,8 @@
 package qbit
 
 import (
+	"strings"
+
 	"github.com/sirrobot01/decypharr/pkg/storage"
 )
 
@@ -168,6 +170,15 @@ type ScanDirs struct{}
 type TorrentCategory struct {
 	Name     string `json:"name"`
 	SavePath string `json:"savePath"`
+}
+
+type MainData struct {
+	RID         int                        `json:"rid"`
+	FullUpdate  bool                       `json:"full_update"`
+	Torrents    map[string]Torrent         `json:"torrents"`
+	Categories  map[string]TorrentCategory `json:"categories"`
+	Tags        []string                   `json:"tags"`
+	ServerState map[string]any             `json:"server_state"`
 }
 
 type TorrentProperties struct {
@@ -359,32 +370,57 @@ func getAppPreferences() *AppPreferences {
 }
 
 type Torrent struct {
-	Hash         string               `json:"hash"`
-	Name         string               `json:"name"`
-	Size         int64                `json:"size"`
-	Progress     float64              `json:"progress"`
-	Dlspeed      int64                `json:"dlspeed"`
-	Eta          int64                `json:"eta"`
-	NumSeeds     int                  `json:"num_seeds"`
-	State        storage.TorrentState `json:"state"`
-	Category     string               `json:"category"`
-	SavePath     string               `json:"save_path"`
-	ContentPath  string               `json:"content_path"`
-	AddedOn      int64                `json:"added_on"`
-	CompletionOn int64                `json:"completion_on"`
-	Debrid       string               `json:"debrid"`
-	DebridID     string               `json:"debrid_id"`
-	AmountLeft   int64                `json:"amount_left"`
-	Downloaded   int64                `json:"downloaded"`
-	MagnetURI    string               `json:"magnet_uri"`
-	Files        []TorrentFile        `json:"files"`
-
-	Ratio      int    `json:"ratio,omitempty"`
-	RatioLimit int    `json:"ratio_limit,omitempty"`
-	UpLimit    int    `json:"up_limit,omitempty"`
-	DlLimit    int    `json:"dl_limit,omitempty"`
-	AutoTmm    bool   `json:"auto_tmm,omitempty"`
-	Tracker    string `json:"tracker,omitempty"`
+	AddedOn           int64                `json:"added_on"`
+	AmountLeft        int64                `json:"amount_left"`
+	AutoTmm           bool                 `json:"auto_tmm"`
+	Availability      float64              `json:"availability"`
+	Category          string               `json:"category"`
+	Completed         int64                `json:"completed"`
+	CompletionOn      int64                `json:"completion_on"`
+	ContentPath       string               `json:"content_path"`
+	DlLimit           int                  `json:"dl_limit"`
+	Dlspeed           int64                `json:"dlspeed"`
+	Downloaded        int64                `json:"downloaded"`
+	DownloadedSession int64                `json:"downloaded_session"`
+	Eta               int64                `json:"eta"`
+	FLPiecePrio       bool                 `json:"f_l_piece_prio"`
+	ForceStart        bool                 `json:"force_start"`
+	Hash              string               `json:"hash"`
+	InfoHashV1        string               `json:"infohash_v1"`
+	InfoHashV2        string               `json:"infohash_v2"`
+	LastActivity      int64                `json:"last_activity"`
+	MagnetURI         string               `json:"magnet_uri"`
+	MaxRatio          float64              `json:"max_ratio"`
+	MaxSeedingTime    int                  `json:"max_seeding_time"`
+	Name              string               `json:"name"`
+	NumComplete       int                  `json:"num_complete"`
+	NumIncomplete     int                  `json:"num_incomplete"`
+	NumLeechs         int                  `json:"num_leechs"`
+	NumSeeds          int                  `json:"num_seeds"`
+	Priority          int                  `json:"priority"`
+	Progress          float64              `json:"progress"`
+	Ratio             float64              `json:"ratio"`
+	RatioLimit        float64              `json:"ratio_limit"`
+	SavePath          string               `json:"save_path"`
+	SeedingTime       int64                `json:"seeding_time"`
+	SeedingTimeLimit  int                  `json:"seeding_time_limit"`
+	SeenComplete      int64                `json:"seen_complete"`
+	SeqDl             bool                 `json:"seq_dl"`
+	Size              int64                `json:"size"`
+	State             storage.TorrentState `json:"state"`
+	SuperSeeding      bool                 `json:"super_seeding"`
+	Tags              string               `json:"tags"`
+	TimeActive        int64                `json:"time_active"`
+	TotalSize         int64                `json:"total_size"`
+	Tracker           string               `json:"tracker"`
+	TrackersCount     int                  `json:"trackers_count"`
+	UpLimit           int                  `json:"up_limit"`
+	Uploaded          int64                `json:"uploaded"`
+	UploadedSession   int64                `json:"uploaded_session"`
+	Upspeed           int64                `json:"upspeed"`
+	Debrid            string               `json:"debrid"`
+	DebridID          string               `json:"debrid_id"`
+	Files             []TorrentFile        `json:"files"`
 }
 
 type TorrentFile struct {
@@ -400,33 +436,74 @@ type TorrentFile struct {
 
 // ToQBitTorrent converts to QBitTorrent format for API compatibility
 func convertToQBitTorrentTorrent(t *storage.Entry) Torrent {
-	qbitTorrent := Torrent{
-		Hash:         t.InfoHash,
-		Name:         t.Name,
-		Size:         t.Size,
-		Progress:     t.Progress,
-		Dlspeed:      t.Speed,
-		Eta:          int64(0), // ETA not tracked
-		NumSeeds:     t.Seeders,
-		State:        t.State,
-		Category:     t.Category,
-		SavePath:     t.SavePath,
-		ContentPath:  t.ContentPath,
-		AddedOn:      t.CreatedAt.Unix(),
-		CompletionOn: 0,
-		Debrid:       t.ActiveProvider,
-		DebridID:     "",
-		AmountLeft:   int64(float64(t.Size) * (1 - t.Progress)),
-		Downloaded:   int64(float64(t.Size) * t.Progress),
-		MagnetURI:    t.Magnet,
-		Files:        getTorrentFiles(t),
+	downloaded := int64(float64(t.Size) * t.Progress)
+	amountLeft := t.Size - downloaded
+	if amountLeft < 0 {
+		amountLeft = 0
+	}
+	completionOn := int64(0)
+	seenComplete := int64(0)
+	if t.CompletedAt != nil {
+		completionOn = t.CompletedAt.Unix()
+		seenComplete = completionOn
+	}
+	if t.Progress >= 1 && completionOn == 0 {
+		completionOn = t.CreatedAt.Unix()
+		seenComplete = completionOn
+	}
 
-		UpLimit:    -1,
-		DlLimit:    -1,
-		AutoTmm:    false,
-		Ratio:      1,
-		RatioLimit: 1,
-		Tracker:    "udp://tracker.opentrackr.org:1337",
+	qbitTorrent := Torrent{
+		AddedOn:           t.CreatedAt.Unix(),
+		AmountLeft:        amountLeft,
+		AutoTmm:           false,
+		Availability:      t.Progress,
+		Category:          t.Category,
+		Completed:         downloaded,
+		CompletionOn:      completionOn,
+		ContentPath:       t.ContentPath,
+		DlLimit:           -1,
+		Dlspeed:           t.Speed,
+		Downloaded:        downloaded,
+		DownloadedSession: downloaded,
+		Eta:               int64(0), // ETA not tracked
+		FLPiecePrio:       false,
+		ForceStart:        false,
+		Hash:              t.InfoHash,
+		InfoHashV1:        t.InfoHash,
+		InfoHashV2:        "",
+		LastActivity:      t.CreatedAt.Unix(),
+		MagnetURI:         t.Magnet,
+		MaxRatio:          -1,
+		MaxSeedingTime:    -1,
+		Name:              t.Name,
+		NumComplete:       t.Seeders,
+		NumIncomplete:     0,
+		NumLeechs:         0,
+		NumSeeds:          t.Seeders,
+		Priority:          0,
+		Progress:          t.Progress,
+		Ratio:             0,
+		RatioLimit:        -2,
+		SavePath:          t.SavePath,
+		SeedingTime:       0,
+		SeedingTimeLimit:  -2,
+		SeenComplete:      seenComplete,
+		SeqDl:             false,
+		Size:              t.Size,
+		State:             t.State,
+		SuperSeeding:      false,
+		Tags:              strings.Join(t.Tags, ", "),
+		TimeActive:        0,
+		TotalSize:         t.Size,
+		Tracker:           "udp://tracker.opentrackr.org:1337",
+		TrackersCount:     1,
+		UpLimit:           -1,
+		Uploaded:          0,
+		UploadedSession:   0,
+		Upspeed:           0,
+		Debrid:            t.ActiveProvider,
+		DebridID:          "",
+		Files:             getTorrentFiles(t),
 	}
 
 	return qbitTorrent

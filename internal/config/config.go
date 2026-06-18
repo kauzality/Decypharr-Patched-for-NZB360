@@ -12,7 +12,7 @@ import (
 	"strings"
 	"sync"
 
-	json "github.com/bytedance/sonic"
+	json "github.com/sirrobot01/decypharr/internal/safejson"
 )
 
 type (

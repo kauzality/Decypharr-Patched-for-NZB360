@@ -8,6 +8,7 @@ import (
 
 func (q *QBit) Routes() http.Handler {
 	r := chi.NewRouter()
+	r.Use(q.requestLog)
 	r.Use(q.categoryContext)
 	r.Group(func(r chi.Router) {
 		r.Post("/auth/login", q.handleLogin)
@@ -45,6 +46,29 @@ func (q *QBit) Routes() http.Handler {
 			r.Post("/properties", q.handleTorrentProperties)
 			r.Post("/files", q.handleTorrentFiles)
 
+		})
+
+		r.Route("/sync", func(r chi.Router) {
+			r.Use(q.authContext)
+
+			r.Get("/maindata", q.handleSyncMainData)
+			r.Post("/maindata", q.handleSyncMainData)
+		})
+
+		r.Route("/transfer", func(r chi.Router) {
+			r.Use(q.authContext)
+
+			r.Get("/info", q.handleTransferInfo)
+			r.Post("/info", q.handleTransferInfo)
+			r.Get("/downloadLimit", q.handleTransferDownloadLimit)
+			r.Post("/downloadLimit", q.handleTransferDownloadLimit)
+			r.Get("/uploadLimit", q.handleTransferUploadLimit)
+			r.Post("/uploadLimit", q.handleTransferUploadLimit)
+			r.Get("/speedLimitsMode", q.handleTransferSpeedLimitsMode)
+			r.Post("/speedLimitsMode", q.handleTransferSpeedLimitsMode)
+			r.Post("/setDownloadLimit", q.handleTransferNoop)
+			r.Post("/setUploadLimit", q.handleTransferNoop)
+			r.Post("/toggleSpeedLimitsMode", q.handleTransferNoop)
 		})
 
 		r.Route("/app", func(r chi.Router) {
